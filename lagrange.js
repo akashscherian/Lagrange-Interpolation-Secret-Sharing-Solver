@@ -1,34 +1,41 @@
 const fs = require('fs');
 
-// Function to convert a given value from its specified base to base-10
+// Convert a value from its base (2-36) to a BigInt. BigInt keeps every digit;
+// parseInt would silently round anything above 2^53.
 function convertToBase10(base, value) {
-    return parseInt(value, base); // Convert value to base-10 using parseInt
+    let result = 0n;
+    for (const char of value.toLowerCase()) {
+        const digit = parseInt(char, 36);
+        if (Number.isNaN(digit) || digit >= base) {
+            throw new Error(`Invalid digit "${char}" for base ${base}`);
+        }
+        result = result * BigInt(base) + BigInt(digit);
+    }
+    return result;
 }
 
-// Function to perform Lagrange Interpolation and find the constant term c
+// Lagrange interpolation at x = 0, kept as one exact fraction until the end.
 function lagrangeInterpolation(points) {
-    const k = points.length;
-    let c = 0; // The constant term (P(0))
+    let numerator = 0n;
+    let denominator = 1n;
 
-    // Loop through each point (xi, yi)
-    for (let i = 0; i < k; i++) {
-        let xi = points[i].x;
-        let yi = points[i].y;
-
-        // Calculate the Lagrange basis polynomial L_i(0)
-        let li = 1;
-        for (let j = 0; j < k; j++) {
+    for (const [i, { x: xi, y: yi }] of points.entries()) {
+        let termNumerator = yi;
+        let termDenominator = 1n;
+        for (const [j, { x: xj }] of points.entries()) {
             if (i !== j) {
-                let xj = points[j].x;
-                li *= (0 - xj) / (xi - xj); // L_i(0) = product of (0 - xj) / (xi - xj)
+                termNumerator *= -xj;
+                termDenominator *= xi - xj;
             }
         }
-
-        // Add the contribution of yi * L_i(0) to the constant term
-        c += yi * li;
+        numerator = numerator * termDenominator + termNumerator * denominator;
+        denominator *= termDenominator;
     }
 
-    return c;
+    if (numerator % denominator !== 0n) {
+        throw new Error('Shares do not give a whole-number secret');
+    }
+    return numerator / denominator;
 }
 
 // Function to process the test case, decode roots, and calculate the constant term
@@ -42,7 +49,7 @@ function findConstantTerm(testCase) {
         if (testCase[i]) {
             let base = parseInt(testCase[i].base);
             let value = testCase[i].value;
-            let x = i; // Use the key as x
+            let x = BigInt(i); // Use the key as x
             let y = convertToBase10(base, value); // Decode the y value
             points.push({ x, y });
         }
@@ -79,10 +86,13 @@ function main() {
         // Process each test case
         data.testCases.forEach((testCase, index) => {
             const c = findConstantTerm(testCase);
-            console.log(`Constant Term (c) for Test Case ${index + 1}:`, c);
+            console.log(`Constant Term (c) for Test Case ${index + 1}: ${c}`);
         });
     }
 }
 
-// Run the main function
-main();
+if (require.main === module) {
+    main();
+}
+
+module.exports = { convertToBase10, lagrangeInterpolation, findConstantTerm };
